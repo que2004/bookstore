@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hiệu sách nhỏ</title>
+<style>
+  :root { --bg:#f6f3ee; --ink:#1f2a37; --accent:#1d5c63; --line:#d9d3c7; --card:#fffdf9; --danger:#a33b2f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161c22; --ink:#e8e4dc; --accent:#6bb7bf; --line:#2c3640; --card:#1d252c; --danger:#e07a6c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Georgia, "Times New Roman", serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; }
+  .sub { margin: 0 0 20px; opacity:.75; }
+  form { display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:24px; }
+  form input { padding:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; font:inherit; }
+  form input:focus, button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button { padding:10px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  form button { grid-column: 1 / -1; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; margin-bottom:8px; background:var(--card); border:1px solid var(--line); border-radius:6px; }
+  .meta { opacity:.75; font-size:.9rem; }
+  .price { white-space:nowrap; font-weight:bold; }
+  .del { background:transparent; color:var(--danger); border:1px solid var(--danger); padding:6px 10px; }
+  #msg { min-height:1.4em; color:var(--danger); margin-bottom:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hiệu sách nhỏ</h1>
+  <p class="sub">Thêm sách mới, xem kho và xóa sách không còn bán.</p>
+
+  <form id="form">
+    <input id="title" placeholder="Tên sách" required>
+    <input id="author" placeholder="Tác giả" required>
+    <input id="price" type="number" min="0" placeholder="Giá (VND)" required>
+    <input id="stock" type="number" min="0" placeholder="Số lượng trong kho" required>
+    <button type="submit">Thêm sách</button>
+  </form>
+
+  <div id="msg" role="alert"></div>
+  <ul id="list"><li>Đang tải...</li></ul>
+</main>
+
+<script src="config.js"></script>
+<script>
+  const list = document.getElementById("list");
+  const msg = document.getElementById("msg");
+  const fmt = (n) => n.toLocaleString("vi-VN") + " đ";
+
+  async function api(path, options) {
+    const res = await fetch(window.API_URL + path, options);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || "Lỗi " + res.status);
+    }
+    return res.status === 204 ? null : res.json();
+  }
+
+  async function load() {
+    try {
+      const books = await api("/api/books");
+      list.innerHTML = "";
+      if (!books.length) { list.innerHTML = "<li>Chưa có sách nào. Thêm cuốn đầu tiên ở trên.</li>"; return; }
+      for (const b of books) {
+        const li = document.createElement("li");
+        const info = document.createElement("div");
+        const t = document.createElement("strong"); t.textContent = b.title;
+        const m = document.createElement("div"); m.className = "meta";
+        m.textContent = b.author + " · còn " + b.stock + " cuốn";
+        info.append(t, m);
+        const p = document.createElement("span"); p.className = "price"; p.textContent = fmt(b.price);
+        const d = document.createElement("button"); d.className = "del"; d.textContent = "Xóa";
+        d.onclick = async () => {
+          try { await api("/api/books/" + b._id, { method: "DELETE" }); load(); }
+          catch (e) { msg.textContent = e.message; }
+        };
+        li.append(info, p, d);
+        list.append(li);
+      }
+      msg.textContent = "";
+    } catch (e) {
+      list.innerHTML = "";
+      msg.textContent = "Không tải được danh sách: " + e.message + ". Kiểm tra backend đã chạy chưa.";
+    }
+  }
+
+  document.getElementById("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = {
+      title: title.value, author: author.value,
+      price: Number(price.value), stock: Number(stock.value),
+    };
+    try {
+      await api("/api/books", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      ev.target.reset(); load();
+    } catch (e) { msg.textContent = e.message; }
+  });
+
+  load();
+</script>
+</body>
+</html>
